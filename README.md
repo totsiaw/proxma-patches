@@ -42,6 +42,14 @@ _Supported version(s): 3.0.14_
 | **Skip forced update prompt** | Stops the "Update Available" screen that blocks ROX until you install a newer version, so this patched copy keeps working after ROX releases an update. ROX's own code is told the app is a newer version than it is; Android still sees the real version. Off by default: turn it on only if ROX shows that screen again before a new patched build is out. |
 | **Stop background service** | Keeps ROX's background service from running. It can hold the phone awake, restarts itself when the system stops it and starts again after a reboot, which drains the battery. The check-in and the rest of the app don't need it. |
 
+### UPTCL (`com.ufoneselfcare`)
+
+_Supported version(s): 11.0.41_
+
+| Patch | Description |
+|-------|-------------|
+| **Auto-claim daily reward** | Claims the daily 7-day reward (free MBs) automatically through the app's own network stack, so the request is signed and encrypted exactly like the app's. Runs at 00:05 PKT and shortly after the app is opened, then checks again every 6 hours, retrying failures until late evening. A short "Claiming daily reward" notification keeps the phone's battery manager from cutting the run off; allow "Alarms & reminders" for UPTCL so the 00:05 run is exact. A notification shows each result. Swiping the app away from recents force-stops it and cancels the schedule until it is opened again. |
+
 ### My Telenor (`com.telenor.pakistan.mytelenor`)
 
 _Supported version(s): 4.2.63_
