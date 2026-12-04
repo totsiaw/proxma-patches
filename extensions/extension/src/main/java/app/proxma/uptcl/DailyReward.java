@@ -99,6 +99,7 @@ final class DailyReward {
             String todayLimit = str(LIST, list, "getTodayLimit");
             String dayCount = str(LIST, list, "getDayCount");
             String type = str(LIST, list, "getType");
+            if (type.isEmpty()) type = "dailyreward"; // DailyRewardsViewModel$5$invoke fallback
             Log.i(TAG, "LIST_OK dayCount=" + dayCount + " todayClaimedStatus=" + claimedStatus
                 + " todayLimit=" + todayLimit + " type=" + type
                 + " watchAdFlag=" + str(LIST, list, "getWatchAdFlag")
