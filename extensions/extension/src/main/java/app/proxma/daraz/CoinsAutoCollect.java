@@ -98,6 +98,7 @@ public final class CoinsAutoCollect {
     public static void onAttachBaseContext(Context base) {
         try {
             if (base == null) return;
+            SessionStore.init(base);
             SignatureSpoof.install(base);
             Log.i(TAG, "ATTACH spoof installed early");
         } catch (Throwable t) {
@@ -110,6 +111,7 @@ public final class CoinsAutoCollect {
         try {
             if (app == null || sRegistered) return;
             sRegistered = true;
+            SessionStore.init(app);
             // Make the app report its original signing certificate so Daraz's mtop request signing
             // keeps working and the session survives patching. Best-effort; never fatal.
             SignatureSpoof.install(app);

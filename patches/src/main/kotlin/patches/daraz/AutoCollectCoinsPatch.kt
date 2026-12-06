@@ -2,12 +2,28 @@ package patches.daraz
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val COINS = "Lapp/proxma/daraz/CoinsAutoCollect;"
+private const val SESSION_STORE = "Lapp/proxma/daraz/SessionStore;"
 private const val APPLICATION = "Lpt/rocket/app/LazadaApplication;"
+
+// Daraz persists the login (sessionId / refreshToken / userId / expiry) through this class, which
+// stores the values in Alibaba SecurityGuard's dynamic data store and encrypts them with its
+// dynamic-data encryptor. Both are bound to the installed package identity, so a patched/mounted
+// copy cannot read them back: the token is still on disk (un-mounting restores the login) but the
+// running patched app sees an empty session and shows the login screen. We swap those two
+// SecurityGuard components for plain, best-effort ones so the session survives patching.
+private const val LAZ_SECURITY_COMPONENT = "Lcom/lazada/android/provider/login/LazSecurityComponent;"
+private const val DYNAMIC_DATA_STORE =
+    "Lcom/taobao/wireless/security/sdk/dynamicdatastore/IDynamicDataStoreComponent;"
+private const val DYNAMIC_DATA_ENCRYPT =
+    "Lcom/taobao/wireless/security/sdk/dynamicdataencrypt/IDynamicDataEncryptComponent;"
 
 // Daraz's opening full-screen ad ("splash") is driven by Lazada's splash SDK. SplashPresenterImpl
 // renders it and runs the 3-2-1 countdown; on some devices that countdown stalls at 1s and never
@@ -70,6 +86,18 @@ internal val splashCreateUiFingerprint = Fingerprint(
     custom = { method, classDef -> classDef.type == SPLASH_PRESENTER && method.name == "onCreateSplashUI" },
 )
 
+// LazSecurityComponent is Daraz's single session store. Its no-arg constructor assigns the two
+// SecurityGuard components to fields "a" (data store) and "b" (dynamic encryptor). We keep the real
+// ones for best-effort reads (setRealStore/setRealCrypto) and then replace the fields with the plain
+// SessionStore proxies so the login no longer depends on SecurityGuard's package-bound crypto.
+internal val lazSecurityComponentInitFingerprint = Fingerprint(
+    returnType = "V",
+    parameters = listOf(),
+    custom = { method, classDef ->
+        classDef.type == LAZ_SECURITY_COMPONENT && method.name == "<init>"
+    },
+)
+
 @Suppress("unused")
 val autoCollectCoinsPatch = bytecodePatch(
     name = "Auto collect Daraz Coins",
@@ -77,7 +105,8 @@ val autoCollectCoinsPatch = bytecodePatch(
         "Open the Coins page once so the patch learns it; after that it opens the page by itself " +
         "once a day when you open Daraz, collects, and goes back. Needs you to be signed in. " +
         "It also skips Daraz's opening full-screen ad so the app goes straight to the home screen, " +
-        "and makes the app present its original signing certificate so your Daraz login keeps working.",
+        "and keeps your Daraz login alive when the patched app is mounted. Because the old session " +
+        "was encrypted against the original install, sign in to Daraz once after installing this build.",
 ) {
     compatibleWith(COMPATIBILITY_DARAZ)
     extendWith("extensions/extension.mpe")
@@ -132,5 +161,47 @@ val autoCollectCoinsPatch = bytecodePatch(
                 nop
             """,
         )
+
+        // Keep the Daraz login alive across mounting/patche: swap the SecurityGuard session store
+        // and encryptor for plain, local ones (see SessionStore). We inject right AFTER each
+        // `iput-object ...->a` / `->b` so the real component is still in v2 for setReal* and our
+        // proxy then overwrites the field. Non-fatal: if the constructor shape changes we leave the
+        // session path untouched rather than break startup.
+        runCatching {
+            val ctor = lazSecurityComponentInitFingerprint.method
+            val snapshot = ctor.instructions.toList()
+            fun fieldIputIndex(name: String) = snapshot.indexOfFirst { instruction ->
+                val reference = (instruction as? ReferenceInstruction)?.reference as? FieldReference
+                    ?: return@indexOfFirst false
+                reference.definingClass == LAZ_SECURITY_COMPONENT && reference.name == name
+            }
+            val storeIndex = fieldIputIndex("a")
+            val encryptIndex = fieldIputIndex("b")
+            // Insert the later assignment first so the earlier index stays valid.
+            if (encryptIndex >= 0) {
+                ctor.addInstructions(
+                    encryptIndex + 1,
+                    """
+                        invoke-static {v2}, $SESSION_STORE->setRealCrypto(Ljava/lang/Object;)V
+                        invoke-static {}, $SESSION_STORE->crypto()Ljava/lang/Object;
+                        move-result-object v2
+                        check-cast v2, $DYNAMIC_DATA_ENCRYPT
+                        iput-object v2, p0, $LAZ_SECURITY_COMPONENT->b:$DYNAMIC_DATA_ENCRYPT
+                    """,
+                )
+            }
+            if (storeIndex >= 0) {
+                ctor.addInstructions(
+                    storeIndex + 1,
+                    """
+                        invoke-static {v2}, $SESSION_STORE->setRealStore(Ljava/lang/Object;)V
+                        invoke-static {}, $SESSION_STORE->dataStore()Ljava/lang/Object;
+                        move-result-object v2
+                        check-cast v2, $DYNAMIC_DATA_STORE
+                        iput-object v2, p0, $LAZ_SECURITY_COMPONENT->a:$DYNAMIC_DATA_STORE
+                    """,
+                )
+            }
+        }
     }
 }
