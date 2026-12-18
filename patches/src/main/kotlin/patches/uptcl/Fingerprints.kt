@@ -121,3 +121,15 @@ internal val checkShaKeyFingerprint = Fingerprint(
         classDef.type == CUSTOM_REQUEST && method.name == "checkSHAKey"
     },
 )
+
+internal val signingCertificateVerifierFingerprint = Fingerprint(
+    returnType = "[Ljava/lang/Object;",
+    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
+    parameters = listOf(
+        "Landroid/content/Context;",
+        "[Ljava/lang/String;",
+        "I",
+        "J",
+        "I",
+    ),
+)
