@@ -1,3 +1,10 @@
+## [1.29.1](https://github.com/totsiaw/proxma-patches/compare/1.29.0...1.29.1) (2026-12-04)
+
+### Bug Fixes
+
+* **simosa:** remove ads on 3.3.7's new Google ads SDK ([6ba2c39](https://github.com/totsiaw/proxma-patches/commit/6ba2c394e13e05e061600864481c356c2cb83d2a))
+* **simosa:** support Simosa 3.3.7 and find the auto-claim anchors by structure ([5204f2b](https://github.com/totsiaw/proxma-patches/commit/5204f2b9d3ce5d7afaa0ed8d444a7f53f96f5519))
+
 ## [1.29.0](https://github.com/totsiaw/proxma-patches/compare/1.28.2...1.29.0) (2026-11-21)
 
 ### New Features
