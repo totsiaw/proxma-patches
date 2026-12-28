@@ -10,7 +10,7 @@ import org.json.JSONObject;
 import java.util.Random;
 
 /**
- * Answer & Win, played the way the app plays it: GET questions, mark played, submit answers,
+ * Answer & Win, played the way the app plays it: fetch questions (GET on 4.2.63, POST on 4.2.64), mark played, submit answers,
  * then claim (the app claims only allowance rewards). The questions response carries each
  * choice's isCorrect, which the app itself uses to highlight the right option.
  *
@@ -101,8 +101,23 @@ public final class QuizClaim {
 
         // 1. Questions + answer key
         if (stage.isEmpty()) {
-            String url = questionsUrl(msisdn);
-            StreakClaim.HttpResult r = get(context, "quiz-questions", url, msisdn);
+            StreakClaim.HttpResult r;
+            if (app.postBodies) {
+                // 4.2.64 POSTs a00/c {"msisdn","isWatchAd"} to a no-argument URL getter
+                String url = questionsUrlPost();
+                if (url == null) {
+                    Log.i(TAG, "QUIZ_QUESTIONS_NO_URL");
+                    sResult = "questions url unavailable";
+                    return false;
+                }
+                String body = new JSONObject().put("msisdn", msisdn).put("isWatchAd", false).toString();
+                Log.i(TAG, "QUIZ_QUESTIONS_POST");
+                r = StreakClaim.withNetRetry("quiz-questions",
+                    () -> StreakClaim.httpPost(context, url, body, msisdn));
+            } else {
+                String url = questionsUrl(msisdn);
+                r = get(context, "quiz-questions", url, msisdn);
+            }
             int status = StreakClaim.bodyStatus(r);
             Log.i(TAG, "QUIZ_QUESTIONS " + r.code + "/" + status + " " + truncate(r.body, 300));
             note(prefs, state, "questions", r, status);
@@ -135,6 +150,7 @@ public final class QuizClaim {
         answersBody.put("markPlayed", false);
         answersBody.put("msisdn", msisdn);
         answersBody.put("answers", new JSONArray(state.getString("answers")));
+        adFlags(app, answersBody);
 
         // 2. Mark played. 312/313 here is either the user playing in between or our earlier mark
         // whose response was lost; the submit tells which.
@@ -142,7 +158,8 @@ public final class QuizClaim {
             JSONObject markBody = new JSONObject();
             markBody.put("markPlayed", true);
             markBody.put("msisdn", msisdn);
-            StreakClaim.HttpResult r = post(context, "quiz-mark", submitUrl, markBody.toString(), msisdn);
+            adFlags(app, markBody);
+            StreakClaim.HttpResult r = post(context, app, "quiz-mark", submitUrl, markBody.toString(), msisdn);
             int status = StreakClaim.bodyStatus(r);
             Log.i(TAG, "QUIZ_MARK " + r.code + "/" + status + " " + truncate(r.body, 300));
             note(prefs, state, "mark", r, status);
@@ -160,7 +177,7 @@ public final class QuizClaim {
 
         // 3. Submit answers
         if (MARKED.equals(stage)) {
-            StreakClaim.HttpResult r = post(context, "quiz-submit", submitUrl, answersBody.toString(), msisdn);
+            StreakClaim.HttpResult r = post(context, app, "quiz-submit", submitUrl, answersBody.toString(), msisdn);
             int status = StreakClaim.bodyStatus(r);
             Log.i(TAG, "QUIZ_SUBMIT " + r.code + "/" + status + " " + truncate(r.body, 600));
             note(prefs, state, "submit", r, status);
@@ -212,7 +229,7 @@ public final class QuizClaim {
             boolean previousLost = state.optBoolean("claimInFlight", false);
             state.put("claimInFlight", true);
             save(prefs, state);
-            StreakClaim.HttpResult r = post(context, "quiz-claim", claimUrl, answersBody.toString(), msisdn);
+            StreakClaim.HttpResult r = post(context, app, "quiz-claim", claimUrl, answersBody.toString(), msisdn);
             state.put("claimInFlight", false);
             save(prefs, state);
             int status = StreakClaim.bodyStatus(r);
@@ -255,6 +272,19 @@ public final class QuizClaim {
     static String questionsUrl(String msisdn) {
         return logged("questions", StreakClaim.resolveUrl("getTrivialQuestionAnswerAndWin",
             "api/qplayandwin/questions/daily/v2/" + msisdn, msisdn));
+    }
+
+    /** 4.2.64: no-argument getter, path only known natively, so no fallback (null on failure). */
+    static String questionsUrlPost() {
+        String url = StreakClaim.resolveUrl("getTrivialQuestionAnswerAndWin", null);
+        return url != null ? logged("questions", url) : null;
+    }
+
+    /** 4.2.64's a00/d carries both; false/false is a play without a rewarded ad. */
+    private static void adFlags(AppVersion app, JSONObject body) throws Exception {
+        if (!app.postBodies) return;
+        body.put("isWatchAd", false);
+        body.put("isExtraMb", false);
     }
 
     static String submitUrl() {
@@ -309,8 +339,14 @@ public final class QuizClaim {
         return StreakClaim.withNetRetry(what, () -> StreakClaim.httpGet(context, url, msisdn));
     }
 
-    private static StreakClaim.HttpResult post(Context context, String what, String url, String body,
-            String msisdn) throws Exception {
+    private static StreakClaim.HttpResult post(Context context, AppVersion app, String what, String url,
+            String body, String msisdn) throws Exception {
+        if (app.postBodies) {
+            // 4.2.64 dropped the SubmitQuestionBO ctors and its new quiz API is Kotlin suspend
+            // functions, which plain reflection can't call: send it ourselves.
+            Log.i(TAG, "QUIZ_DIRECT_POST " + what);
+            return StreakClaim.withNetRetry(what, () -> StreakClaim.httpPost(context, url, body, msisdn));
+        }
         return StreakClaim.withNetRetry(what, () -> {
             StreakClaim.HttpResult r = appPost(url, new JSONObject(body));
             return r != null ? r : StreakClaim.httpPost(context, url, body, msisdn);

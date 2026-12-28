@@ -72,10 +72,25 @@ public final class StreakClaim {
             return true;
         }
 
-        // Step 1: Get streak info
-        String streakInfoUrl = resolveUrl("getDailyRewardList", "api/streak/info/" + msisdn + "/v2", msisdn);
-        Log.i(TAG, "STREAK_INFO_START url=" + truncate(streakInfoUrl));
-        HttpResult infoResult = withNetRetry("streak-info", () -> httpGet(context, streakInfoUrl, msisdn));
+        // Step 1: Get streak info. 4.2.63: GET with the msisdn in the path. 4.2.64: the getter takes
+        // no argument and the app POSTs StreakInfoRequest {"msisdn":...}; its path is only known
+        // natively, so there is no fallback URL.
+        HttpResult infoResult;
+        if (app.postBodies) {
+            String streakInfoUrl = resolveUrl("getDailyRewardList", null);
+            if (streakInfoUrl == null) {
+                Log.i(TAG, "STREAK_INFO_NO_URL");
+                sResult = "streak info url unavailable";
+                return false;
+            }
+            String infoBody = new org.json.JSONObject().put("msisdn", msisdn).toString();
+            Log.i(TAG, "STREAK_INFO_POST url=" + truncate(streakInfoUrl));
+            infoResult = withNetRetry("streak-info", () -> httpPost(context, streakInfoUrl, infoBody, msisdn));
+        } else {
+            String streakInfoUrl = resolveUrl("getDailyRewardList", "api/streak/info/" + msisdn + "/v2", msisdn);
+            Log.i(TAG, "STREAK_INFO_START url=" + truncate(streakInfoUrl));
+            infoResult = withNetRetry("streak-info", () -> httpGet(context, streakInfoUrl, msisdn));
+        }
         if (authFailed(infoResult)) {
             Log.i(TAG, "STREAK_AUTH " + infoResult.code + " " + truncate(infoResult.body));
             sResult = LOGIN_EXPIRED;
@@ -538,6 +553,7 @@ public final class StreakClaim {
 
     // --- URL resolution via native APIEndPoints singleton ---
 
+    /** Native getter's URL, else base + fallbackPath; null when it fails and there is no fallback. */
     static String resolveUrl(String nativeMethodName, String fallbackPath) {
         Object endpoints = getEndpointsSingleton();
         if (endpoints != null) {
@@ -548,6 +564,10 @@ public final class StreakClaim {
             } catch (Throwable t) {
                 Log.i(TAG, "URL_" + nativeMethodName + "_ERR " + t.getClass().getSimpleName());
             }
+        }
+        if (fallbackPath == null) {
+            Log.i(TAG, "URL_" + nativeMethodName + "_NO_FALLBACK");
+            return null;
         }
         String base = getBaseUrl();
         if (base == null) base = "https://galvorn.telenor.com.pk/";
