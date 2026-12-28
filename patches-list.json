@@ -119,6 +119,13 @@
               "isExperimental": false,
               "minSdk": 24,
               "description": null
+            },
+            {
+              "version": "4.2.64",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
             }
           ]
         }
@@ -187,6 +194,13 @@
               "isExperimental": false,
               "minSdk": 24,
               "description": null
+            },
+            {
+              "version": "4.2.64",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
             }
           ]
         }
@@ -209,6 +223,13 @@
           "targets": [
             {
               "version": "4.2.63",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
+              "version": "4.2.64",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 24,
@@ -379,6 +400,13 @@
           "targets": [
             {
               "version": "4.2.63",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
+              "version": "4.2.64",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 24,
@@ -825,6 +853,13 @@
           "targets": [
             {
               "version": "4.2.63",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
+              "version": "4.2.64",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 24,
