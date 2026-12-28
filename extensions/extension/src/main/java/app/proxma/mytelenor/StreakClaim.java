@@ -454,6 +454,30 @@ public final class StreakClaim {
         } catch (Throwable t) {
             Log.i(TAG, "SIG_ERR " + t.getClass().getSimpleName() + " " + t.getMessage());
         }
+
+        // 6. x-user-webhook-type (4.2.64): the interceptor sends String.valueOf(mq.i.b) on the
+        // ad-watch and quiz-claim URLs. mq.i.b is a UUID set only when a Play & Win screen is
+        // created; with no rewarded ad it is null, so the app sends the literal "null".
+        if (app.webhookUrlGetters != null) {
+            String match = webhookMatch(conn.getURL().toString(), app.webhookUrlGetters);
+            if (match != null) {
+                conn.setRequestProperty("x-user-webhook-type", "null");
+                Log.i(TAG, "HDR_WEBHOOK_TYPE null match=" + match);
+            }
+        }
+    }
+
+    /** The getter whose URL the request URL contains, ignoring case (Kotlin contains(.., true)), or null. */
+    private static String webhookMatch(String url, String[] getters) {
+        for (String getter : getters) {
+            // No fallback path: a getter that fails matches nothing rather than every URL.
+            String path = resolveUrl(getter, null);
+            if (path == null) continue;
+            for (int i = 0; i + path.length() <= url.length(); i++) {
+                if (url.regionMatches(true, i, path, 0, path.length())) return getter;
+            }
+        }
+        return null;
     }
 
     // The app's interceptor adds these even when empty; the quiz API rejects a request missing them.

@@ -58,10 +58,15 @@ final class AppVersion {
      * no argument), quiz bodies carry isWatchAd/isExtraMb, and the old Retrofit quiz models are gone.
      */
     final boolean postBodies;
+    /**
+     * APIEndPoints getters whose URLs get x-user-webhook-type: the interceptor adds it when the
+     * request URL contains one of them, ignoring case (4.2.64 m50.c.f). Null where the app has none.
+     */
+    final String[] webhookUrlGetters;
 
     private AppVersion(String version, String[] nhGet, String[] nhSet, String xenonV1, String xenonV2,
             String resolutionClass, String resolutionMethod, String deviceBuilder,
-            String userInfoSingleton, boolean postBodies) {
+            String userInfoSingleton, boolean postBodies, String[] webhookUrlGetters) {
         this.version = version;
         this.nhGet = nhGet;
         this.nhSet = nhSet;
@@ -72,6 +77,7 @@ final class AppVersion {
         this.deviceBuilder = deviceBuilder;
         this.userInfoSingleton = userInfoSingleton;
         this.postBodies = postBodies;
+        this.webhookUrlGetters = webhookUrlGetters;
     }
 
     // Order: price plan, segment, segment type, package plan, plan type, customer code,
@@ -82,13 +88,18 @@ final class AppVersion {
             new String[] {"n", "o", "p", "l", "m", "j", null, null},
             "h", "i",
             "com.telenor.pakistan.mytelenor.Utils.p0", "P",
-            "g50.b", "d", false),
+            "g50.b", "d", false,
+            null),
         new AppVersion("4.2.64",
             new String[] {"j", "k", "l", "h", "i", "b", "e", "d"},
             new String[] {"r", "s", "t", "p", "q", "m", "o", "n"},
             "j", "k",
             "com.telenor.pakistan.mytelenor.Utils.l0", "J",
-            "m50.c", "c", true),
+            "m50.c", "c", true,
+            new String[] {
+                "getAdWatchConfirmationAnswerAndWin", "getClaimAnswerAndWin",
+                "getAdWatchConfirmationDailyReward",
+            }),
     };
 
     private static boolean sResolved;
