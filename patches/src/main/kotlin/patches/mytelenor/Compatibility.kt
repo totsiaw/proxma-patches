@@ -16,5 +16,9 @@ internal val COMPATIBILITY_MYTELENOR = Compatibility(
             version = "4.2.63",
             minSdk = 24,
         ),
+        AppTarget(
+            version = "4.2.64",
+            minSdk = 24,
+        ),
     ),
 )
