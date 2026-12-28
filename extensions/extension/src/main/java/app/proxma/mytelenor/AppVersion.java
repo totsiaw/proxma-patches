@@ -63,10 +63,18 @@ final class AppVersion {
      * request URL contains one of them, ignoring case (4.2.64 m50.c.f). Null where the app has none.
      */
     final String[] webhookUrlGetters;
+    /**
+     * Class whose public static String field {@link #WEBHOOK_ID_FIELD} the interceptor sends as
+     * x-user-webhook-type (4.2.64 mq.i.b; each Play & Win screen sets a random UUID on open).
+     * Null where the app has none.
+     */
+    final String webhookIdClass;
+    static final String WEBHOOK_ID_FIELD = "b";
 
     private AppVersion(String version, String[] nhGet, String[] nhSet, String xenonV1, String xenonV2,
             String resolutionClass, String resolutionMethod, String deviceBuilder,
-            String userInfoSingleton, boolean postBodies, String[] webhookUrlGetters) {
+            String userInfoSingleton, boolean postBodies, String[] webhookUrlGetters,
+            String webhookIdClass) {
         this.version = version;
         this.nhGet = nhGet;
         this.nhSet = nhSet;
@@ -78,6 +86,7 @@ final class AppVersion {
         this.userInfoSingleton = userInfoSingleton;
         this.postBodies = postBodies;
         this.webhookUrlGetters = webhookUrlGetters;
+        this.webhookIdClass = webhookIdClass;
     }
 
     // Order: price plan, segment, segment type, package plan, plan type, customer code,
@@ -89,6 +98,7 @@ final class AppVersion {
             "h", "i",
             "com.telenor.pakistan.mytelenor.Utils.p0", "P",
             "g50.b", "d", false,
+            null,
             null),
         new AppVersion("4.2.64",
             new String[] {"j", "k", "l", "h", "i", "b", "e", "d"},
@@ -99,7 +109,8 @@ final class AppVersion {
             new String[] {
                 "getAdWatchConfirmationAnswerAndWin", "getClaimAnswerAndWin",
                 "getAdWatchConfirmationDailyReward",
-            }),
+            },
+            "mq.i"),
     };
 
     private static boolean sResolved;

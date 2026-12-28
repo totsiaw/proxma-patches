@@ -456,14 +456,50 @@ public final class StreakClaim {
         }
 
         // 6. x-user-webhook-type (4.2.64): the interceptor sends String.valueOf(mq.i.b) on the
-        // ad-watch and quiz-claim URLs. mq.i.b is a UUID set only when a Play & Win screen is
-        // created; with no rewarded ad it is null, so the app sends the literal "null".
+        // ad-watch and quiz-claim URLs, and every Play & Win screen sets mq.i.b to a random UUID
+        // when it opens. Only direct requests get here (the app client's interceptor adds its own),
+        // so send the same UUID the app would, never the literal "null".
         if (app.webhookUrlGetters != null) {
             String match = webhookMatch(conn.getURL().toString(), app.webhookUrlGetters);
             if (match != null) {
-                conn.setRequestProperty("x-user-webhook-type", "null");
-                Log.i(TAG, "HDR_WEBHOOK_TYPE null match=" + match);
+                String id = webhookId(app);
+                if (id != null) {
+                    Log.i(TAG, "HDR_WEBHOOK_TYPE app-uuid match=" + match);
+                } else {
+                    id = java.util.UUID.randomUUID().toString();
+                    Log.i(TAG, "HDR_WEBHOOK_TYPE own-uuid match=" + match);
+                }
+                conn.setRequestProperty("x-user-webhook-type", id);
             }
+        }
+    }
+
+    /**
+     * The app's x-user-webhook-type value (4.2.64 mq.i.b), set to a fresh random UUID first if it
+     * is still null, as a Play & Win screen does on open. Null where the version has no such field
+     * or it can't be reached.
+     */
+    static String webhookId(AppVersion app) {
+        if (app.webhookIdClass == null) return null;
+        try {
+            Field f = Class.forName(app.webhookIdClass).getDeclaredField(AppVersion.WEBHOOK_ID_FIELD);
+            if (!Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) {
+                Log.i(TAG, "WEBHOOK_ID_BAD_FIELD " + f);
+                return null;
+            }
+            f.setAccessible(true);
+            String current = (String) f.get(null);
+            if (current != null && !current.isEmpty()) {
+                Log.i(TAG, "WEBHOOK_ID_KEPT");
+                return current;
+            }
+            String id = java.util.UUID.randomUUID().toString();
+            f.set(null, id);
+            Log.i(TAG, "WEBHOOK_ID_SET");
+            return id;
+        } catch (Throwable t) {
+            Log.i(TAG, "WEBHOOK_ID_ERR " + t.getClass().getSimpleName());
+            return null;
         }
     }
 
