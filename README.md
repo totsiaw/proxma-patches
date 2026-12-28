@@ -14,7 +14,7 @@ Patches match only the listed app versions.
 
 ### Simosa (`com.jazz.jazzworld`)
 
-_Supported version(s): 3.3.7, 3.3.5, 3.3.4.2_
+_Supported version(s): 3.3.8, 3.3.7, 3.3.5, 3.3.4.2_
 
 | Patch | Description |
 |-------|-------------|
@@ -118,14 +118,6 @@ _Supported version(s): 20.12.005, 20.07.001_
 |-------|-------------|
 | **Remove Elite promotions** | Removes the promoted Elite seller cards and the buyer-matchmaking recommendation slot from OLX India's listing feed — OLX's own paid placements, which the ad-removal patch does not cover. |
 | **Remove ads** | Removes ads from OLX India by disabling the in-house Baxter ad SDK at its own enable predicate. Every ad path — native feed, full-page, interstitial, swipe, adpv and the ad view itself — already checks this predicate, so disabling it stops the ad requests rather than just hiding the boxes. |
-
-### inDrive (`sinet.startup.inDriver`)
-
-_Supported version(s): 5.188.0, 5.189.0, 5.193.0_
-
-| Patch | Description |
-|-------|-------------|
-| **Remove ads** | Removes inDrive's Google ads — the banner, the card shown during and after a ride, and the full-screen ones — by switching the app's own Google Ads enable flags off, so it never asks Google for an ad. Rides, chat, payments and inDrive's own promo codes keep working. |
 
 ### MTProxy (`com.sdev.mtproxy`)
 

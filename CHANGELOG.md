@@ -1,3 +1,10 @@
+## [1.29.3](https://github.com/totsiaw/proxma-patches/compare/1.29.2...1.29.3) (2026-12-28)
+
+### Bug Fixes
+
+* **indrive:** remove the inDrive patches ([6b7fa74](https://github.com/totsiaw/proxma-patches/commit/6b7fa744c52b5877581298c873dc449497ba43e0))
+* **simosa:** support Simosa 3.3.8 ([f4cefbc](https://github.com/totsiaw/proxma-patches/commit/f4cefbccdc8f490f38239390c7132dbbf73d9e9f))
+
 ## [1.29.2](https://github.com/totsiaw/proxma-patches/compare/1.29.1...1.29.2) (2026-12-28)
 
 ### Bug Fixes

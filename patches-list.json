@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.29.2",
+  "version": "1.29.3",
   "patches": [
     {
       "name": "Auto check-in & claim daily reward",
@@ -16,6 +16,13 @@
           "appIconColor": "#FF6B35",
           "signatures": [],
           "targets": [
+            {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
             {
               "version": "3.3.7",
               "versionCodes": null,
@@ -141,6 +148,13 @@
           "appIconColor": "#FF6B35",
           "signatures": [],
           "targets": [
+            {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
             {
               "version": "3.3.7",
               "versionCodes": null,
@@ -456,6 +470,13 @@
           "signatures": [],
           "targets": [
             {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
               "version": "3.3.7",
               "versionCodes": null,
               "isExperimental": false,
@@ -523,6 +544,13 @@
           "appIconColor": "#FF6B35",
           "signatures": [],
           "targets": [
+            {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
             {
               "version": "3.3.7",
               "versionCodes": null,
@@ -699,6 +727,13 @@
           "signatures": [],
           "targets": [
             {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
               "version": "3.3.7",
               "versionCodes": null,
               "isExperimental": false,
@@ -740,46 +775,6 @@
           "targets": [
             {
               "version": "26.38.1",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            }
-          ]
-        }
-      ],
-      "options": []
-    },
-    {
-      "name": "Remove ads",
-      "description": "Removes inDrive's Google ads — the banner, the card shown during and after a ride, and the full-screen ones — by switching the app's own Google Ads enable flags off, so it never asks Google for an ad. Rides, chat, payments and inDrive's own promo codes keep working.",
-      "default": true,
-      "dependencies": [],
-      "compatiblePackages": [
-        {
-          "packageName": "sinet.startup.inDriver",
-          "name": "inDrive",
-          "description": null,
-          "apkFileType": "APK_REQUIRED",
-          "appIconColor": "#C1F11D",
-          "signatures": [],
-          "targets": [
-            {
-              "version": "5.188.0",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "5.189.0",
-              "versionCodes": null,
-              "isExperimental": false,
-              "minSdk": 29,
-              "description": null
-            },
-            {
-              "version": "5.193.0",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 29,
@@ -999,6 +994,13 @@
           "signatures": [],
           "targets": [
             {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
+            {
               "version": "3.3.7",
               "versionCodes": null,
               "isExperimental": false,
@@ -1040,6 +1042,13 @@
           "appIconColor": "#FF6B35",
           "signatures": [],
           "targets": [
+            {
+              "version": "3.3.8",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 24,
+              "description": null
+            },
             {
               "version": "3.3.7",
               "versionCodes": null,
