@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-04T02:32:51",
-  "description": "## [1.29.1](https://github.com/totsiaw/proxma-patches/compare/1.29.0...1.29.1) (2026-12-04)\n\n### Bug Fixes\n\n* **simosa:** remove ads on 3.3.7's new Google ads SDK ([6ba2c39](https://github.com/totsiaw/proxma-patches/commit/6ba2c394e13e05e061600864481c356c2cb83d2a))\n* **simosa:** support Simosa 3.3.7 and find the auto-claim anchors by structure ([5204f2b](https://github.com/totsiaw/proxma-patches/commit/5204f2b9d3ce5d7afaa0ed8d444a7f53f96f5519))",
-  "download_url": "https://github.com/totsiaw/proxma-patches/releases/download/1.29.1/patches-1.29.1.mpp",
+  "created_at": "2026-12-28T14:20:06",
+  "description": "## [1.29.2](https://github.com/totsiaw/proxma-patches/compare/1.29.1...1.29.2) (2026-12-28)\n\n### Bug Fixes\n\n* **olx-india:** find the Baxter enable predicate by structure ([670d3b3](https://github.com/totsiaw/proxma-patches/commit/670d3b3185f935bbd0fb283ca22a0d7b4ccf6e2e))\n* **olx-india:** find the listing adapter setters by structure ([7fb7810](https://github.com/totsiaw/proxma-patches/commit/7fb78106ebd95c5e01a4c669427998600b41d38b))\n* **olx-india:** support 20.12.005 and fetch the split bundle ([9f1de55](https://github.com/totsiaw/proxma-patches/commit/9f1de55b65c1284ce58e5a96936632ff6459c443))",
+  "download_url": "https://github.com/totsiaw/proxma-patches/releases/download/1.29.2/patches-1.29.2.mpp",
   "signature_download_url": "",
-  "version": "1.29.1"
+  "version": "1.29.2"
 }

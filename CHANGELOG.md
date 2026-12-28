@@ -1,3 +1,11 @@
+## [1.29.2](https://github.com/totsiaw/proxma-patches/compare/1.29.1...1.29.2) (2026-12-28)
+
+### Bug Fixes
+
+* **olx-india:** find the Baxter enable predicate by structure ([670d3b3](https://github.com/totsiaw/proxma-patches/commit/670d3b3185f935bbd0fb283ca22a0d7b4ccf6e2e))
+* **olx-india:** find the listing adapter setters by structure ([7fb7810](https://github.com/totsiaw/proxma-patches/commit/7fb78106ebd95c5e01a4c669427998600b41d38b))
+* **olx-india:** support 20.12.005 and fetch the split bundle ([9f1de55](https://github.com/totsiaw/proxma-patches/commit/9f1de55b65c1284ce58e5a96936632ff6459c443))
+
 ## [1.29.1](https://github.com/totsiaw/proxma-patches/compare/1.29.0...1.29.1) (2026-12-04)
 
 ### Bug Fixes
