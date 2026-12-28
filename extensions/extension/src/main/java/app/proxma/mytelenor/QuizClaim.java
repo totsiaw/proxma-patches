@@ -73,6 +73,13 @@ public final class QuizClaim {
             return true;
         }
 
+        AppVersion app = AppVersion.get(context);
+        if (app == null) {
+            Log.i(TAG, "QUIZ_SKIP unsupported-version");
+            sResult = AppVersion.unsupported(context);
+            return true;
+        }
+
         String msisdn = StreakClaim.resolveMsisdn(context);
         if (msisdn == null || msisdn.isEmpty()) {
             sResult = "no msisdn";
@@ -82,7 +89,7 @@ public final class QuizClaim {
             sResult = StreakClaim.NOT_LOGGED_IN;
             return true;
         }
-        if (!AppSession.headersReady()) {
+        if (!AppSession.headersReady(context)) {
             Log.i(TAG, "QUIZ_WAIT no-headers");
             sResult = "waiting for account data, open the app once";
             return false;

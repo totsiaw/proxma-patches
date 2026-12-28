@@ -18,45 +18,45 @@ final class AppSession {
     private static final String PREFS = "proxma_mytelenor";
     private static final String HEADER = "com.telenor.pakistan.mytelenor.BaseApp.NetworkHeader";
 
-    // Setter on NetworkHeader, getter, and our cache key from StreakClaim.addHeaders.
-    private static final String[][] HEADER_FIELDS = {
-        {"n", "g", "nh_pp"},
-        {"o", "h", "nh_seg"},
-        {"p", "i", "nh_segt"},
-        {"l", "e", "nh_pkgp"},
-        {"m", "f", "nh_plt"},
-        {"j", "b", "nh_cc"},
-    };
-
     private AppSession() {}
 
     /** Fills only empty values, so a warm process keeps what the app loaded itself. */
     static void seedNetworkHeader(Context context) {
+        AppVersion app = AppVersion.get(context);
+        if (app == null) {
+            Log.i(TAG, "SESSION_HEADERS_SKIP unsupported-version");
+            return;
+        }
         try {
             SharedPreferences sp = context.getSharedPreferences(PREFS, 0);
             Class<?> headerClass = Class.forName(HEADER);
             Object header = headerClass.getMethod("c").invoke(null);
             int seeded = 0;
-            for (String[] field : HEADER_FIELDS) {
-                String current = (String) headerClass.getMethod(field[1]).invoke(header);
-                String cached = sp.getString(field[2], "");
+            // Getter and setter names per version; the cache keys are the ones addHeaders writes.
+            for (int i = 0; i < AppVersion.NH_CACHE.length; i++) {
+                if (app.nhGet[i] == null || app.nhSet[i] == null) continue;
+                String current = (String) headerClass.getMethod(app.nhGet[i]).invoke(header);
+                String cached = sp.getString(AppVersion.NH_CACHE[i], "");
                 if ((current == null || current.isEmpty()) && !cached.isEmpty()) {
-                    headerClass.getMethod(field[0], String.class).invoke(header, cached);
+                    headerClass.getMethod(app.nhSet[i], String.class).invoke(header, cached);
                     seeded++;
                 }
             }
-            Log.i(TAG, "SESSION_HEADERS seeded=" + seeded);
+            Log.i(TAG, "SESSION_HEADERS seeded=" + seeded + " app=" + app.version);
         } catch (Throwable t) {
             Log.i(TAG, "SESSION_HEADERS_ERR " + t);
         }
     }
 
     /** The quiz API rejects requests without these, so a run must not mark the day without them. */
-    static boolean headersReady() {
+    static boolean headersReady(Context context) {
+        AppVersion app = AppVersion.get(context);
+        if (app == null) return false;
         try {
             Class<?> headerClass = Class.forName(HEADER);
             Object header = headerClass.getMethod("c").invoke(null);
-            String segmentType = (String) headerClass.getMethod("i").invoke(header);
+            String segmentType = (String) headerClass
+                .getMethod(app.nhGet[AppVersion.SEGMENT_TYPE]).invoke(header);
             return segmentType != null && !segmentType.isEmpty();
         } catch (Throwable t) {
             return false;

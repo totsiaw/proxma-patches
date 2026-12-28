@@ -52,6 +52,14 @@ public final class StreakClaim {
             return true;
         }
 
+        // A retry can't fix an unknown version, and guessed names would send wrong headers.
+        AppVersion app = AppVersion.get(context);
+        if (app == null) {
+            Log.i(TAG, "STREAK_SKIP unsupported-version");
+            sResult = AppVersion.unsupported(context);
+            return true;
+        }
+
         String msisdn = resolveMsisdn(context);
         if (msisdn == null || msisdn.isEmpty()) {
             Log.i(TAG, "STREAK_SKIP no-msisdn");
@@ -128,20 +136,25 @@ public final class StreakClaim {
 
     static String resolveMsisdn(Context context) {
         // Primary: ConnectUserInfo singleton (warm start)
-        try {
-            Class<?> cuiClass = Class.forName("com.telenor.pakistan.mytelenor.models.ConnectSDKData.ConnectUserInfo");
-            // ConnectUserInfo.d() returns the singleton (field 'l' in smali, f28409l in JADX)
-            Object singleton = cuiClass.getMethod("d").invoke(null);
-            if (singleton != null) {
-                // ConnectUserInfo.e() returns the Msisdn field
-                String ms = (String) cuiClass.getMethod("e").invoke(singleton);
-                if (ms != null && !ms.isEmpty()) {
-                    persistMsisdn(context, ms);
-                    return ms;
+        AppVersion app = AppVersion.get(context);
+        if (app == null) {
+            Log.i(TAG, "MSISDN_CUI_SKIP unsupported-version");
+        } else {
+            try {
+                Class<?> cuiClass = Class.forName("com.telenor.pakistan.mytelenor.models.ConnectSDKData.ConnectUserInfo");
+                // Static singleton getter: d() on 4.2.63, c() on 4.2.64 (where d() is an instance getter)
+                Object singleton = cuiClass.getMethod(app.userInfoSingleton).invoke(null);
+                if (singleton != null) {
+                    // ConnectUserInfo.e() returns the Msisdn field (field a) in both versions
+                    String ms = (String) cuiClass.getMethod("e").invoke(singleton);
+                    if (ms != null && !ms.isEmpty()) {
+                        persistMsisdn(context, ms);
+                        return ms;
+                    }
                 }
+            } catch (Throwable t) {
+                Log.i(TAG, "MSISDN_CUI_ERR " + t.getClass().getSimpleName());
             }
-        } catch (Throwable t) {
-            Log.i(TAG, "MSISDN_CUI_ERR " + t.getClass().getSimpleName());
         }
 
         // Fallback: app's SharedPreferences
@@ -263,10 +276,10 @@ public final class StreakClaim {
         return new HttpResult(code, text.toString());
     }
 
-    /** {make, model} from the app's own header builder (g50.b.b() → getters c/d), or null. */
-    private static String[] appDevice(Context context) {
+    /** {make, model} from the app's own header builder (g50.b / m50.c .b() → getters c/d), or null. */
+    private static String[] appDevice(Context context, AppVersion app) {
         try {
-            Class<?> cls = Class.forName("g50.b");
+            Class<?> cls = Class.forName(app.deviceBuilder);
             Object builder = cls.getConstructor(Context.class).newInstance(context);
             Object holder = cls.getMethod("b").invoke(builder);
             String make = invoke(holder, "c");
@@ -279,91 +292,87 @@ public final class StreakClaim {
     }
 
     static void addHeaders(HttpURLConnection conn, Context context, String body, String msisdn) {
-        // 1. Static headers — mirrors m79993f()
+        // Names from another version read other fields, so never send without a known version.
+        AppVersion app = AppVersion.get(context);
+        if (app == null) {
+            Log.i(TAG, "HDR_SKIP unsupported-version");
+            throw new IllegalStateException(AppVersion.unsupported(context));
+        }
+
+        // 1. Static headers — mirrors the interceptor's fixed map; the app sends its own versionName
         conn.setRequestProperty("Content-Type", "application/json");
         conn.setRequestProperty("Accept", "application/json");
         conn.setRequestProperty("X-request-os", "Android");
-        conn.setRequestProperty("X-app-version", "4.2.63");
-        conn.setRequestProperty("X-app-build-version", "4.2.63");
+        conn.setRequestProperty("X-app-version", app.version);
+        conn.setRequestProperty("X-app-build-version", app.version);
         conn.setRequestProperty("X-os-version", Build.VERSION.RELEASE);
         conn.setRequestProperty("X-request-channel", "DCE-APP-ANDROID");
         conn.setRequestProperty("X-app-language", "EN");
 
-        // 2. Dynamic headers from NetworkHeader singleton — mirrors m79994b()
+        // 2. Dynamic headers from NetworkHeader singleton. Same fields in both versions, getter
+        // names per version (AppVersion): a price plan, b segment, l segment type (the quiz
+        // endpoints reject an empty one with 412), m package plan (signature 3rd arg), n plan type,
+        // o customer code (signature 2nd arg); 4.2.64 adds p operator type, q MBB segment type.
         SharedPreferences sp = context.getSharedPreferences(PREFS, 0);
-        String pricePlan = "";
-        String segment = "";
-        String segType = "";
-        String pkgPlan = "";
-        String planType = "";
-        String customerCode = "";
+        String[] values = new String[AppVersion.NH_CACHE.length];
+        for (int i = 0; i < values.length; i++) values[i] = "";
 
         try {
             // NetworkHeader.c() returns singleton (never null — creates new if absent)
             Class<?> nhClass = Class.forName("com.telenor.pakistan.mytelenor.BaseApp.NetworkHeader");
             Object nh = nhClass.getMethod("c").invoke(null);
             if (nh != null) {
-                // Verified mapping (smali field → getter → interceptor usage):
-                // g() → field a → pricePlan (X-user-price-plan)
-                // h() → field b → segment (X-user-segment)
-                // i() → field l → segmentType (x-user-segment-type; 4.2.63 has no j(), and the
-                //        quiz endpoints reject an empty value with 412)
-                // e() → field m → packagePlan (x-user-package-plan + signature 3rd arg)
-                // f() → field n → planType (x-user-plan-type)
-                // b() → field o → customerCode (signature 2nd arg)
-                String pp = invoke(nh, "g");
-                String seg = invoke(nh, "h");
-                String st = invoke(nh, "i");
-                String pkp = invoke(nh, "e");
-                String pt = invoke(nh, "f");
-                String cc = invoke(nh, "b");
-
                 SharedPreferences.Editor ed = sp.edit();
-                if (pp != null && !pp.isEmpty()) { ed.putString("nh_pp", pp); pricePlan = pp; }
-                if (seg != null && !seg.isEmpty()) { ed.putString("nh_seg", seg); segment = seg; }
-                if (st != null && !st.isEmpty()) { ed.putString("nh_segt", st); segType = st; }
-                if (pkp != null && !pkp.isEmpty()) { ed.putString("nh_pkgp", pkp); pkgPlan = pkp; }
-                if (pt != null && !pt.isEmpty()) { ed.putString("nh_plt", pt); planType = pt; }
-                if (cc != null && !cc.isEmpty()) { ed.putString("nh_cc", cc); customerCode = cc; }
+                for (int i = 0; i < values.length; i++) {
+                    if (app.nhGet[i] == null) continue;
+                    String live = invoke(nh, app.nhGet[i]);
+                    if (live != null && !live.isEmpty()) {
+                        ed.putString(AppVersion.NH_CACHE[i], live);
+                        values[i] = live;
+                    }
+                }
                 ed.apply();
-
-                // Fill blanks from persisted
-                if (pricePlan.isEmpty()) pricePlan = sp.getString("nh_pp", "");
-                if (segment.isEmpty()) segment = sp.getString("nh_seg", "");
-                if (segType.isEmpty()) segType = sp.getString("nh_segt", "");
-                if (planType.isEmpty()) planType = sp.getString("nh_plt", "");
-                if (pkgPlan.isEmpty()) pkgPlan = sp.getString("nh_pkgp", "");
-                if (customerCode.isEmpty()) customerCode = sp.getString("nh_cc", "");
             }
         } catch (Throwable t) {
             Log.i(TAG, "HDR_NH_ERR " + t.getClass().getSimpleName());
-            // Cold-start fallback
-            pricePlan = sp.getString("nh_pp", "");
-            segment = sp.getString("nh_seg", "");
-            segType = sp.getString("nh_segt", "");
-            planType = sp.getString("nh_plt", "");
-            pkgPlan = sp.getString("nh_pkgp", "");
-            customerCode = sp.getString("nh_cc", "");
+        }
+        // Fill blanks from persisted (cold start)
+        for (int i = 0; i < values.length; i++) {
+            if (app.nhGet[i] != null && values[i].isEmpty()) {
+                values[i] = sp.getString(AppVersion.NH_CACHE[i], "");
+            }
+        }
+        String pkgPlan = values[AppVersion.PACKAGE_PLAN];
+        String customerCode = values[AppVersion.CUSTOMER_CODE];
+
+        setAlways(conn, "X-user-price-plan", values[AppVersion.PRICE_PLAN]);
+        setAlways(conn, "X-user-segment", values[AppVersion.SEGMENT]);
+        setAlways(conn, "x-user-segment-type", values[AppVersion.SEGMENT_TYPE]);
+        setAlways(conn, "x-user-package-plan", pkgPlan);
+        setAlways(conn, "x-user-plan-type", values[AppVersion.PLAN_TYPE]);
+        // 4.2.64's interceptor sends these two on every request, empty or not
+        if (app.nhGet[AppVersion.OPERATOR_TYPE] != null) {
+            setAlways(conn, "x-operator-type", values[AppVersion.OPERATOR_TYPE]);
+        }
+        if (app.nhGet[AppVersion.MBB_SEGMENT_TYPE] != null) {
+            setAlways(conn, "x-mbb-segment-type", values[AppVersion.MBB_SEGMENT_TYPE]);
         }
 
-        setAlways(conn, "X-user-price-plan", pricePlan);
-        setAlways(conn, "X-user-segment", segment);
-        setAlways(conn, "x-user-segment-type", segType);
-        setAlways(conn, "x-user-package-plan", pkgPlan);
-        setAlways(conn, "x-user-plan-type", planType);
-
-        // 3. Device info, normalized the way the app's interceptor (g50.b) does it
-        String[] device = appDevice(context);
+        // 3. Device info, normalized the way the app's interceptor (g50.b / m50.c) does it
+        String[] device = appDevice(context, app);
         conn.setRequestProperty("X-device-make", device != null ? device[0] : Build.MANUFACTURER);
         conn.setRequestProperty("X-device-model", device != null ? device[1] : Build.MODEL);
 
         try {
-            Class<?> p0Class = Class.forName("com.telenor.pakistan.mytelenor.Utils.p0");
-            String resolution = (String) p0Class.getMethod("P", android.content.Context.class).invoke(null, context);
+            // Utils.p0.P on 4.2.63, Utils.l0.J on 4.2.64
+            Class<?> resClass = Class.forName(app.resolutionClass);
+            String resolution = (String) resClass.getMethod(app.resolutionMethod, Context.class).invoke(null, context);
             if (resolution != null && !resolution.isEmpty()) {
                 conn.setRequestProperty("X-screen-resolution", resolution);
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.i(TAG, "HDR_RES_ERR " + t.getClass().getSimpleName());
+        }
 
         // Device ID — Utils.v.f() with persistence
         String deviceId = "";
@@ -378,14 +387,17 @@ public final class StreakClaim {
         }
         setIfNonEmpty(conn, "X-device-id", deviceId);
 
-        // 4. Xenon tokens — Utils.v.h()/i() with persistence; skip v1 when equal to v2
+        // 4. Xenon tokens — Utils.v h()/i() on 4.2.63, j()/k() on 4.2.64 (where h() returns the
+        // raw V2 pref) with persistence; skip v1 when equal to v2
         String xenon = null;
         String xenonV2 = null;
         try {
             Class<?> vClass = Class.forName("com.telenor.pakistan.mytelenor.Utils.v");
-            xenon = (String) vClass.getMethod("h").invoke(null);
-            xenonV2 = (String) vClass.getMethod("i").invoke(null);
-        } catch (Throwable ignored) {}
+            xenon = (String) vClass.getMethod(app.xenonV1).invoke(null);
+            xenonV2 = (String) vClass.getMethod(app.xenonV2).invoke(null);
+        } catch (Throwable t) {
+            Log.i(TAG, "HDR_XENON_ERR " + t.getClass().getSimpleName());
+        }
         if (xenon != null && !xenon.isEmpty()) {
             sp.edit().putString("xenon", xenon)
                 .putString("xenon_v2", xenonV2 != null ? xenonV2 : "").apply();
@@ -455,10 +467,12 @@ public final class StreakClaim {
 
     /** Without a xenon token (live or cached from a warm run) every call fails. */
     static boolean loggedIn(Context context) {
+        AppVersion app = AppVersion.get(context);
+        if (app == null) return false;
         try {
             Class<?> vClass = Class.forName("com.telenor.pakistan.mytelenor.Utils.v");
-            String live = (String) vClass.getMethod("i").invoke(null);
-            if (live == null || live.isEmpty()) live = (String) vClass.getMethod("h").invoke(null);
+            String live = (String) vClass.getMethod(app.xenonV2).invoke(null);
+            if (live == null || live.isEmpty()) live = (String) vClass.getMethod(app.xenonV1).invoke(null);
             if (live != null && !live.isEmpty()) return true;
         } catch (Throwable ignored) {}
         SharedPreferences sp = context.getSharedPreferences(PREFS, 0);
