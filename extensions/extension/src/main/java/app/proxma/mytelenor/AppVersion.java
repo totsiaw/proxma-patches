@@ -70,11 +70,17 @@ final class AppVersion {
      */
     final String webhookIdClass;
     static final String WEBHOOK_ID_FIELD = "b";
+    /**
+     * 4.2.64: SubmitQuestionBO has only its Parcel ctor, so the quiz bean is built with Gson, and
+     * mark/submit/claim go only through MyEndPointsInterface.submitQuestionAnswerNWin (returns a
+     * retrofit2.Call; ServiceEndpoints' quiz calls are suspend functions). Never sent directly.
+     */
+    final boolean quizBeanViaGson;
 
     private AppVersion(String version, String[] nhGet, String[] nhSet, String xenonV1, String xenonV2,
             String resolutionClass, String resolutionMethod, String deviceBuilder,
             String userInfoSingleton, boolean postBodies, String[] webhookUrlGetters,
-            String webhookIdClass) {
+            String webhookIdClass, boolean quizBeanViaGson) {
         this.version = version;
         this.nhGet = nhGet;
         this.nhSet = nhSet;
@@ -87,6 +93,7 @@ final class AppVersion {
         this.postBodies = postBodies;
         this.webhookUrlGetters = webhookUrlGetters;
         this.webhookIdClass = webhookIdClass;
+        this.quizBeanViaGson = quizBeanViaGson;
     }
 
     // Order: price plan, segment, segment type, package plan, plan type, customer code,
@@ -99,7 +106,7 @@ final class AppVersion {
             "com.telenor.pakistan.mytelenor.Utils.p0", "P",
             "g50.b", "d", false,
             null,
-            null),
+            null, false),
         new AppVersion("4.2.64",
             new String[] {"j", "k", "l", "h", "i", "b", "e", "d"},
             new String[] {"r", "s", "t", "p", "q", "m", "o", "n"},
@@ -110,7 +117,7 @@ final class AppVersion {
                 "getAdWatchConfirmationAnswerAndWin", "getClaimAnswerAndWin",
                 "getAdWatchConfirmationDailyReward",
             },
-            "mq.i"),
+            "mq.i", true),
     };
 
     private static boolean sResolved;

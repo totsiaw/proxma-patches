@@ -12,7 +12,9 @@ import java.util.Random;
 /**
  * Answer & Win, played the way the app plays it: fetch questions (GET on 4.2.63, POST on 4.2.64), mark played, submit answers,
  * then claim (the app claims only allowance rewards). The questions response carries each
- * choice's isCorrect, which the app itself uses to highlight the right option.
+ * choice's isCorrect, which the app itself uses to highlight the right option. Mark, submit and
+ * claim go through the app's own Retrofit client (4.2.63: falls back to a direct POST; 4.2.64:
+ * never direct, the quiz is skipped before the mark when that client can't be reached).
  *
  * <p>Progress is kept per account + PKT day so a retry resumes at the step that failed: once the
  * day is marked the server won't hand the questions out again, and the MBs are only credited by
@@ -99,6 +101,29 @@ public final class QuizClaim {
         String stage = state.optString("stage", "");
         Log.i(TAG, "QUIZ_STAGE " + (stage.isEmpty() ? "new" : stage));
 
+        // 4.2.64: mark, submit and claim go only through the app's own client (a direct submit
+        // got 412 on 4.2.63, and the mark has already used up the day by then). Without that
+        // client, don't start: an unmarked day can still be played in the app.
+        AppClient client = null;
+        if (app.quizBeanViaGson) {
+            client = AppClient.resolve(msisdn);
+            if (client == null) {
+                if (stage.isEmpty() || FETCHED.equals(stage)) {
+                    Log.i(TAG, "QUIZ_SKIPPED_NO_APP_CLIENT stage=" + (stage.isEmpty() ? "new" : stage));
+                    sResult = "skipped: app client unavailable, play in app";
+                    return true;
+                }
+                // Marked earlier through the app client: keep retrying it, never send directly.
+                Log.i(TAG, "QUIZ_NO_APP_CLIENT_RETRY stage=" + stage);
+                sResult = "app client unavailable after mark, retrying";
+                return false;
+            }
+            // The interceptor sends mq.i.b as x-user-webhook-type on the claim; the app's Play &
+            // Win screen sets it to a random UUID on open, so do the same if it is still null.
+            Log.i(TAG, StreakClaim.webhookId(app) != null ? "QUIZ_WEBHOOK_ID_READY" : "QUIZ_WEBHOOK_ID_UNAVAILABLE");
+        }
+        final AppClient appClient = client;
+
         // 1. Questions + answer key
         if (stage.isEmpty()) {
             StreakClaim.HttpResult r;
@@ -159,7 +184,7 @@ public final class QuizClaim {
             markBody.put("markPlayed", true);
             markBody.put("msisdn", msisdn);
             adFlags(app, markBody);
-            StreakClaim.HttpResult r = post(context, app, "quiz-mark", submitUrl, markBody.toString(), msisdn);
+            StreakClaim.HttpResult r = post(context, app, appClient, "quiz-mark", submitUrl, markBody.toString(), msisdn);
             int status = StreakClaim.bodyStatus(r);
             Log.i(TAG, "QUIZ_MARK " + r.code + "/" + status + " " + truncate(r.body, 300));
             note(prefs, state, "mark", r, status);
@@ -177,7 +202,7 @@ public final class QuizClaim {
 
         // 3. Submit answers
         if (MARKED.equals(stage)) {
-            StreakClaim.HttpResult r = post(context, app, "quiz-submit", submitUrl, answersBody.toString(), msisdn);
+            StreakClaim.HttpResult r = post(context, app, appClient, "quiz-submit", submitUrl, answersBody.toString(), msisdn);
             int status = StreakClaim.bodyStatus(r);
             Log.i(TAG, "QUIZ_SUBMIT " + r.code + "/" + status + " " + truncate(r.body, 600));
             note(prefs, state, "submit", r, status);
@@ -229,7 +254,7 @@ public final class QuizClaim {
             boolean previousLost = state.optBoolean("claimInFlight", false);
             state.put("claimInFlight", true);
             save(prefs, state);
-            StreakClaim.HttpResult r = post(context, app, "quiz-claim", claimUrl, answersBody.toString(), msisdn);
+            StreakClaim.HttpResult r = post(context, app, appClient, "quiz-claim", claimUrl, answersBody.toString(), msisdn);
             state.put("claimInFlight", false);
             save(prefs, state);
             int status = StreakClaim.bodyStatus(r);
@@ -339,13 +364,13 @@ public final class QuizClaim {
         return StreakClaim.withNetRetry(what, () -> StreakClaim.httpGet(context, url, msisdn));
     }
 
-    private static StreakClaim.HttpResult post(Context context, AppVersion app, String what, String url,
-            String body, String msisdn) throws Exception {
-        if (app.postBodies) {
-            // 4.2.64 dropped the SubmitQuestionBO ctors and its new quiz API is Kotlin suspend
-            // functions, which plain reflection can't call: send it ourselves.
-            Log.i(TAG, "QUIZ_DIRECT_POST " + what);
-            return StreakClaim.withNetRetry(what, () -> StreakClaim.httpPost(context, url, body, msisdn));
+    private static StreakClaim.HttpResult post(Context context, AppVersion app, AppClient client, String what,
+            String url, String body, String msisdn) throws Exception {
+        if (app.quizBeanViaGson) {
+            // 4.2.64: the app client only, no direct fallback (quizInner skips the quiz before
+            // the mark when the client can't be resolved).
+            if (client == null) throw new IllegalStateException("QUIZ_NO_APP_CLIENT " + what);
+            return StreakClaim.withNetRetry(what, () -> client.post(what, url, new JSONObject(body)));
         }
         return StreakClaim.withNetRetry(what, () -> {
             StreakClaim.HttpResult r = appPost(url, new JSONObject(body));
@@ -399,6 +424,115 @@ public final class QuizClaim {
             if (cause instanceof java.io.IOException) throw (java.io.IOException) cause;
             throw e;
         }
+    }
+
+    /**
+     * 4.2.64: the app's MyEndPointsInterface (DaggerApplication.d().h(), the OkHttp client with
+     * the m50.c header/signature interceptor) and submitQuestionAnswerNWin(@Url String,
+     * @Body SubmitQuestionBO), which returns a retrofit2.Call. SubmitQuestionBO only has its Parcel
+     * ctor there, so Gson builds it from our JSON body; each bean is serialized back and must
+     * equal that body, since the app's Gson writes it out the same way as the request body.
+     */
+    private static final class AppClient {
+        private final Object api;
+        private final java.lang.reflect.Method submit;
+        private final Class<?> boClass;
+        private final Object gson;
+        private final java.lang.reflect.Method fromJson;
+        private final java.lang.reflect.Method toJson;
+
+        private AppClient(Object api, java.lang.reflect.Method submit, Class<?> boClass, Object gson,
+                java.lang.reflect.Method fromJson, java.lang.reflect.Method toJson) {
+            this.api = api;
+            this.submit = submit;
+            this.boClass = boClass;
+            this.gson = gson;
+            this.fromJson = fromJson;
+            this.toJson = toJson;
+        }
+
+        /** Null (logged) when any part is missing or Gson can't reproduce both quiz body shapes. */
+        static AppClient resolve(String msisdn) {
+            try {
+                Object api = AppSession.api();
+                Class<?> apiClass = Class.forName("com.telenor.pakistan.mytelenor.Interface.MyEndPointsInterface");
+                Class<?> boClass = Class.forName("com.telenor.pakistan.mytelenor.AnswerAndWin.models.SubmitQuestionBO");
+                java.lang.reflect.Method submit = apiClass.getMethod("submitQuestionAnswerNWin", String.class, boClass);
+                if (!Class.forName("retrofit2.Call").isAssignableFrom(submit.getReturnType())) {
+                    Log.i(TAG, "QUIZ_APP_CLIENT_NOT_CALL " + submit.getReturnType().getName());
+                    return null;
+                }
+                Class<?> gsonClass = Class.forName("com.google.gson.Gson");
+                AppClient c = new AppClient(api, submit, boClass, gsonClass.newInstance(),
+                    gsonClass.getMethod("fromJson", String.class, Class.class),
+                    gsonClass.getMethod("toJson", Object.class));
+                // Probe the mark and the submit/claim shapes before anything is sent.
+                c.bean(new JSONObject().put("markPlayed", true).put("msisdn", msisdn)
+                    .put("isWatchAd", false).put("isExtraMb", false));
+                c.bean(new JSONObject().put("markPlayed", false).put("msisdn", msisdn)
+                    .put("answers", new JSONArray().put(new JSONObject().put("questionID", 1).put("choiceID", 2)))
+                    .put("isWatchAd", false).put("isExtraMb", false));
+                Log.i(TAG, "QUIZ_APP_CLIENT_READY");
+                return c;
+            } catch (Throwable t) {
+                Throwable cause = t instanceof java.lang.reflect.InvocationTargetException ? t.getCause() : t;
+                Log.i(TAG, "QUIZ_APP_CLIENT_UNAVAILABLE " + cause);
+                return null;
+            }
+        }
+
+        Object bean(JSONObject body) throws Exception {
+            Object bo = fromJson.invoke(gson, body.toString(), boClass);
+            String back = (String) toJson.invoke(gson, bo);
+            if (!sameJson(body, new JSONObject(back))) {
+                Log.i(TAG, "QUIZ_APP_BEAN_MISMATCH " + back.replaceAll("\\d{11,}", "<msisdn>"));
+                throw new IllegalStateException("SubmitQuestionBO does not match the request body");
+            }
+            return bo;
+        }
+
+        StreakClaim.HttpResult post(String what, String url, JSONObject body) throws Exception {
+            Object bo = bean(body);
+            try {
+                Object call = submit.invoke(api, url, bo);
+                StreakClaim.HttpResult r = AppSession.execute(call);
+                Log.i(TAG, "QUIZ_APP_CLIENT_GSON " + what + " " + r.code);
+                return r;
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable cause = e.getCause();
+                if (cause instanceof java.io.IOException) throw (java.io.IOException) cause;
+                Log.i(TAG, "QUIZ_APP_CLIENT_FAILED " + what + " " + cause);
+                throw e;
+            }
+        }
+    }
+
+    /** Same keys and values; numbers and booleans compare by their text. */
+    static boolean sameJson(Object a, Object b) throws Exception {
+        if (a instanceof JSONObject && b instanceof JSONObject) {
+            JSONObject x = (JSONObject) a;
+            JSONObject y = (JSONObject) b;
+            if (x.length() != y.length()) return false;
+            java.util.Iterator<String> keys = x.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                if (!y.has(k) || !sameJson(x.get(k), y.get(k))) return false;
+            }
+            return true;
+        }
+        if (a instanceof JSONArray && b instanceof JSONArray) {
+            JSONArray x = (JSONArray) a;
+            JSONArray y = (JSONArray) b;
+            if (x.length() != y.length()) return false;
+            for (int i = 0; i < x.length(); i++) {
+                if (!sameJson(x.get(i), y.get(i))) return false;
+            }
+            return true;
+        }
+        if (a instanceof JSONObject || b instanceof JSONObject || a instanceof JSONArray || b instanceof JSONArray) {
+            return false;
+        }
+        return String.valueOf(a).equals(String.valueOf(b));
     }
 
     /** A real 5-question play took ~36 s from mark to submit; mirror a human pace. */
